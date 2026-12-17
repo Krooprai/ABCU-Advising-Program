@@ -19,9 +19,27 @@ struct Course {
 	string courseName;
 	vector<string> prerequisites;
 };
-
+struct Node {
+	Course course;
+	Node* left;
+	Node* right;
+};
 
 // HELPER FUNCTIONS //
+Node* insertCourse(Node* root, const Course& course) {
+	if (root == nullptr) {
+		return new Node{ course, nullptr, nullptr };
+	}
+
+	if (course.courseNumber < root->course.courseNumber) {
+		root->left = insertCourse(root->left, course);
+	}
+	else if (course.courseNumber > root->course.courseNumber) {
+		root->right = insertCourse(root->right, course);
+	}
+
+	return root;
+}
 
 
 // Remove spaces, tabs and \r from both sides of a string
@@ -51,13 +69,20 @@ bool compareCourses(const Course& a, const Course& b) {
 
 
 // Lookout for a course with its own number. Returns a pointer, or nullptr (if not found).
-const Course* findCourse(const vector<Course>& courses, const string& number) {
-	for (size_t i = 0; i < courses.size(); i++) {
-		if (courses[i].courseNumber == number) {
-			return &courses[i];
-		}
+const Course* findCourse(const Node* root, const string& number) {
+	if (root == nullptr) {
+		return nullptr;
 	}
-	return nullptr;
+
+	if (number == root->course.courseNumber) {
+		return &(root->course);
+	}
+
+	if (number < root->course.courseNumber) {
+		return findCourse(root->left, number);
+	}
+
+	return findCourse(root->right, number);
 }
 
 
@@ -65,14 +90,23 @@ const Course* findCourse(const vector<Course>& courses, const string& number) {
 
 
 // File reads into the vector. Returns true if it worked.
-bool loadCourses(const string& fileName, vector<Course>& courses) {
+void deleteTree(Node* root) {
+	if (root == nullptr) {
+		return;
+	}
+
+	deleteTree(root->left);
+	deleteTree(root->right);
+	delete root;
+}
+bool loadCourses(const string& fileName, Node*& courses) {
 	ifstream file(fileName);
 	if (!file.is_open()) {
 		cout << "Error: unable to open the file \"" << fileName << "\"." << endl;
 		return false;
 	}
 
-	vector<Course> loaded;  
+	vector<Course> loaded;
 	// load into a temp vector therefore bad files do not break the previous old data
 	string line;
 	int lineNumber = 0;
@@ -116,20 +150,27 @@ bool loadCourses(const string& fileName, vector<Course>& courses) {
 	}
 	file.close();
 
+	Node* newRoot = nullptr;
+
+	for (size_t i = 0; i < loaded.size(); i++) {
+		newRoot = insertCourse(newRoot, loaded[i]);
+	}
 
 	// second pass: make sure every prerequisite is also a course in the file
 	for (size_t i = 0; i < loaded.size(); i++) {
 		for (size_t j = 0; j < loaded[i].prerequisites.size(); j++) {
-			if (findCourse(loaded, loaded[i].prerequisites[j]) == nullptr) {
+			if (findCourse(newRoot, loaded[i].prerequisites[j]) == nullptr) {
 				cout << "Error: prerequisite " << loaded[i].prerequisites[j]
-					 << " for " << loaded[i].courseNumber
-					 << " is not a course in the file. File not loaded." << endl;
+					<< " for " << loaded[i].courseNumber
+					<< " is not a course in the file. File not loaded." << endl;
+				deleteTree(newRoot);
 				return false;
 			}
 		}
 	}
 
-	courses = loaded;
+	deleteTree(courses);
+	courses = newRoot;
 	return true;
 }
 
@@ -137,20 +178,22 @@ bool loadCourses(const string& fileName, vector<Course>& courses) {
 // PRINTING  //
 
 // Courses sorting and printing in alphanumeric order
-void printCourseList(const vector<Course>& courses) {
-	vector<Course> sorted = courses;
-	sort(sorted.begin(), sorted.end(), compareCourses);
-
-
-	cout << "Sample schedule:" << endl << endl;
-	for (size_t i = 0; i < sorted.size(); i++) {
-		cout << sorted[i].courseNumber << "," << sorted[i].courseName << endl;
+void printCourseList(const Node* courses) {
+	if (courses == nullptr) {
+		return;
 	}
+
+	printCourseList(courses->left);
+
+	cout << courses->course.courseNumber << ", "
+		<< courses->course.courseName << endl;
+
+	printCourseList(courses->right);
 }
 
 
 // Print one course with its prerequisites
-void printCourse(const vector<Course>& courses, const string& number) {
+void printCourse(const Node* courses, const string& number) {
 	const Course* course = findCourse(courses, number);
 	if (course == nullptr) {
 		cout << number << " not found." << endl;
@@ -194,13 +237,13 @@ void printMenu() {
 	cout << "   9. Exit" << endl;
 	cout << endl;
 
-	}
+}
 
 
 // MAIN //
 
 int main() {
-	vector<Course> courses;
+	Node* courses = nullptr;
 	bool dataLoaded = false;
 	string choiceText;
 
@@ -227,14 +270,15 @@ int main() {
 
 			if (loadCourses(fileName, courses)) {
 				dataLoaded = true;
-				cout << "Data loaded. " << courses.size() << " courses read." << endl;
+				cout << "Data loaded successfully." << endl;
 			}
 		}
 
 		else if (choiceText == "2") {
 			if (!dataLoaded) {
 				cout << "Load the data first (option 1)." << endl;
-			} else {
+			}
+			else {
 				printCourseList(courses);
 			}
 		}
@@ -260,6 +304,6 @@ int main() {
 			cout << choiceText << " is not a valid option." << endl;
 		}
 	}
-
+	deleteTree(courses);
 	return 0;
 }
